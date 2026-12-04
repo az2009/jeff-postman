@@ -442,7 +442,7 @@ export function exportEnvironment(
       .map((v) => ({ key: v.key, value: v.value, type: v.type === 'secret' ? 'secret' : 'default', enabled: !v.disabled })),
     _postman_variable_scope: scope,
     _postman_exported_at: new Date().toISOString(),
-    _postman_exported_using: `JEFF Postman/${appVersion}`
+    _postman_exported_using: `JeffClient/${appVersion}`
   }
 }
 

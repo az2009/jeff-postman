@@ -1,3 +1,53 @@
+# Revisão de código da 0.3.0 (03/12/2026, JeffClient)
+
+Três passes sobre tudo o que mudou desde a 0.2.1 (nome novo, migração da pasta de dados, cor de destaque, tela de abertura e ícone). Cada ajuste foi conferido com teste.
+
+| # | Tipo | Achado | Ajuste |
+|---|---|---|---|
+| 1 | Bug | A migração rodava na carga do módulo, antes da linha que declarava a lista de pastas a pular (`SKIP_ON_COPY`): a cópia quebrava sempre ("Cannot read properties of undefined (reading 'has')"). Pego pelo teste novo de migração antes de ir para o instalador. | Constantes da migração declaradas antes da chamada. Teste e2e `migracao.spec.ts`. |
+| 2 | Bug | Se a cópia falhasse, o app abria vazio e criava `jeffclient.db`; nas aberturas seguintes não tentava mais (o banco já existia) e os dados ficavam esquecidos na pasta antiga. | Na falha, caixa de erro e o app fecha sem criar banco; a próxima abertura tenta de novo. |
+| 3 | Bug | Com o JEFF Postman aberto, a cópia podia pegar o banco no meio de uma gravação, e o que fosse editado nele depois não viria junto. | Antes de copiar, confere na lista de processos do Windows; aberto, pede para fechar e tentar de novo. |
+| 4 | Bug | Sobra de uma tentativa que falhou (`jeffclient.db-wal`) podia ser aplicada pelo SQLite no banco copiado de novo. | Apaga `-wal` e `-shm` da pasta nova antes de copiar; o `-shm` antigo não é mais copiado (o SQLite refaz). |
+| 5 | Bug | `app:setTheme` passava por todas as janelas e chamava `setTitleBarOverlay` também na tela de abertura (sem barra de título): falhava e parava o laço, e a principal podia ficar com a barra escura no tema claro. | A tela de abertura fica de fora (`isSplash`). |
+| 6 | Refino | O anel de foco do Chromium continuava laranja (`#e59700`), fora da cor de destaque. | `:focus-visible` usa `--accent-text`. |
+| 7 | Refino | O fundo escuro deixava ilegível o texto na cor de destaque roxa. | `--accent-text` calculado: mesmo matiz clareado (tema escuro) ou escurecido (tema claro) até 4,5:1. |
+| 8 | Refino | A cor de destaque piscava no padrão ao abrir, até o banco responder. | Última cor guardada no armazenamento local da janela e aplicada antes da primeira pintura. |
+
+Quarto passe (03/12, depois da logo de 3 s), sem bug novo no código; três refinos corrigidos:
+
+| # | Tipo | Achado | Ajuste |
+|---|---|---|---|
+| 9 | Refino | Teste e2e gravava uma captura de tela numa pasta temporária fixa de outra sessão (sobra de depuração da 0.2.0). | Linha removida. |
+| 10 | Refino | Abrir o app duas vezes criava duas instâncias, cada uma com a sua tela de abertura, gravando no mesmo banco (vinha de antes). | `requestSingleInstanceLock` antes da migração; a segunda abertura sai e traz a janela aberta para a frente. Teste e2e. |
+| 11 | Refino | Arrastar no seletor de cor livre gravava no banco e avisava as outras janelas a cada pequena mudança. | Arrastando só muda na tela (`previewAccent`); grava ao soltar (`change`). Teste e2e. |
+
+Conferido que as Settings cifradas abrem depois da migração (o Local State copiado vale já na primeira abertura): teste `migracao.spec.ts`. Testes: 116 automáticos e 19 de ponta a ponta. App empacotado conferido: tela de abertura (3 s), janela principal, `v0.3.0`, ícone do `.exe`, `jeffclient.cmd` e instância única.
+
+Laranjas que sobraram, achados no uso (03/12, pedido do operador):
+
+| # | Onde | Causa | Ajuste |
+|---|---|---|---|
+| 12 | Editor de código (scripts, corpo, snippet cURL) | Tema do VS Code: texto entre aspas `#CE9178` no escuro (também valores de JSON, `true/false/null`, atributos) e `#A31515` no claro. | `defineEditorThemes(accent)` em `monaco.ts`: esses tokens usam o tom de texto da cor de destaque; redefinido quando a cor muda, com o editor aberto. |
+| 13 | Busca no editor (Ctrl+F) | Outros resultados com fundo `#EA5C00` translúcido, resultado atual oliva e linha amarela no tema claro, marcas laranja na rolagem. | Tudo na cor de destaque, em transparência baixa (suave no claro). |
+| 14 | `{{variável}}` não resolvida | Vermelho-coral `#ef6f6f`, que parecia laranja. | Cor de destaque com sublinhado vermelho ondulado (a dica continua dizendo UNRESOLVED). No histórico, as `{{variáveis}}` da URL também ganham a cor. |
+| 15 | Etiqueta do arrasto de aba | Borda `#ff6c37` (laranja do Postman) escrita no processo principal. | A tela manda o tom da cor de destaque; o principal só aceita `#rrggbb` válido. |
+| 16 | Tema claro, item selecionado | Cinza neutro `#e6e6e6` (medido na captura; o tom quente vinha da suavização das letras). | Tom suave da cor de destaque (14% sobre o fundo) na lateral e nas listas. No escuro continua cinza. |
+| 17 | Lista de environments | Bolinha de ativar pouco acabada; clicar na linha só abria. | Bolinha removida; o clique ativa e abre. O ativo tem o fundo marcado e nome em negrito (no escuro, o cinza do ativo e o de passar o mouse quase se confundem). Desativar: "No environment" no topo. |
+
+Teste e2e novo cobre a lista (clique ativa, clicar de novo não desativa), a cor da variável no histórico e a do texto entre aspas no editor; falharia antes (bolinha presente, aspas em `rgb(206, 145, 120)`). Testes: 116 automáticos e 20 de ponta a ponta. Conferido em capturas nos dois temas e com a cor trocada para verde com o editor aberto.
+
+Versões para Ubuntu e macOS (03/12):
+
+| # | Onde | Achado | Ajuste |
+|---|---|---|---|
+| 18 | Ícone das janelas | Só havia `.ico` (Windows). | Linux usa `icon.png`; `build/icons/` de 16 a 512 px para o menu (o tema hicolor ignora o de 1024). |
+| 19 | Barra de título | Overlay e 150 px de folga à direita são do Windows; no Mac os botões ficam à esquerda e `setTitleBarOverlay` não existe. | Mac: `trafficLightPosition` e folga à esquerda (`data-platform='mac'`); a troca de tema não chama o overlay no Mac. Linux usa o overlay como o Windows. |
+| 20 | Comando de terminal | Só `jeffclient.cmd`. | `build/jeffclient` (sh) acha o executável do .deb ou do .app. Os arquivos de cada sistema vão só no pacote dele. |
+| 21 | .deb | Não declarava `libgbm1` nem `libasound2` (no WSL o Electron nem abria sem elas). | Declaradas, com `libasound2t64` como alternativa do 24.04. Também `homepage` e `desktopName` (exigência do .deb e associação da janela ao ícone da barra). |
+| 22 | Fonte | Segoe UI só existe no Windows. | Fontes nativas de Mac (`-apple-system`, Menlo) e Ubuntu (`Ubuntu`, `Ubuntu Mono`) na lista. |
+
+No Linux (Ubuntu 22.04 no WSL, com tela): 116 unitários e 20 de ponta a ponta passaram; AppImage aberto (logo 3 s, depois a principal), `jeffclient --help` e conteúdo do .deb conferidos. O Mac não pôde ser gerado nem testado aqui: fica o fluxo `.github/workflows/mac.yml`.
+
 # Ajustes da 0.2.1 (26/11/2026, uso real)
 
 | # | Tipo | Achado | Ajuste |

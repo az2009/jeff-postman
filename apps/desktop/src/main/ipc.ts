@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcChannel, IpcContract } from '@shared/types'
 import type { Repo } from './db'
+import { isSplash } from './splash'
 import { cancel, clearCertCache } from './http'
 import { executeRequest } from './execute'
 import { exportRun, pauseRun, requestOrder, startRun, stopRun } from './runner'
@@ -29,8 +30,11 @@ export function registerIpc(repo: Repo, dbPath: string, isAppUrl: (url: string) 
     'app:setTheme': (theme) => {
       const dark = theme === 'dark'
       for (const win of BrowserWindow.getAllWindows()) {
+        // a tela de abertura não tem barra de título: setTitleBarOverlay falharia e pararia o laço
+        if (isSplash(win)) continue
         win.setBackgroundColor(dark ? '#1e1e1e' : '#ffffff')
-        win.setTitleBarOverlay?.({ color: dark ? '#1e1e1e' : '#ffffff', symbolColor: dark ? '#c8c8c8' : '#3a3a3a' })
+        // no Mac os botões da janela são os do sistema (não há overlay para pintar)
+        if (process.platform !== 'darwin') win.setTitleBarOverlay?.({ color: dark ? '#1e1e1e' : '#ffffff', symbolColor: dark ? '#c8c8c8' : '#3a3a3a' })
       }
     },
     'collections:list': () => repo.listCollections(),

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyValue } from '@shared/types'
+import { accentTextColor } from '@shared/color'
 import { Icon } from './icons'
 import { lookupFor, methodClass, useStore } from './store'
 import { VarContext } from './components/VarInput'
@@ -18,10 +19,12 @@ import { ResponsePane } from './components/ResponsePane'
 import { SaveDialog } from './components/SaveDialog'
 import { ExportDialog, ImportDialog, Toast } from './components/ImportExport'
 import { DETACHED } from './windowMode'
+import { applyAccent } from './accent'
 
 export function App() {
   const init = useStore((s) => s.init)
   const theme = useStore((s) => s.theme)
+  const accent = useStore((s) => s.accent)
 
   useEffect(() => {
     init()
@@ -29,8 +32,10 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    window.jeffPostman?.invoke('app:setTheme', theme)
+    window.jeffClient?.invoke('app:setTheme', theme)
   }, [theme])
+
+  useEffect(() => applyAccent(accent, theme), [accent, theme])
 
   useShortcuts()
 
@@ -100,7 +105,8 @@ function Header() {
     <header className="header">
       <div className="brand">
         <span className="logo">J</span>
-        <span>JEFF Postman</span>
+        <span>JeffClient</span>
+        <span className="brand-tagline">API client, no limits</span>
       </div>
       <nav className="header-nav no-drag">
         <button className="link-btn">Home</button>
@@ -108,7 +114,7 @@ function Header() {
       </nav>
       <div className="header-search no-drag" onClick={() => useStore.getState().openModal('search')}>
         <Icon name="search" size={14} />
-        <input placeholder="Search JEFF Postman" readOnly onFocus={(e) => (e.target.blur(), useStore.getState().openModal('search'))} />
+        <input placeholder="Search JeffClient" readOnly onFocus={(e) => (e.target.blur(), useStore.getState().openModal('search'))} />
         <kbd>Ctrl K</kbd>
       </div>
       <div className="header-actions no-drag">
@@ -165,11 +171,11 @@ function useReportOpenItems() {
   const ids = useStore((s) => s.tabs.map((t) => t.itemId).filter((x): x is string => !!x).join('|'))
   const title = useStore((s) => {
     const t = s.tabs.find((x) => x.key === s.activeTabKey)
-    return t ? tabTitleOf(t) : 'JEFF Postman'
+    return t ? tabTitleOf(t) : 'JeffClient'
   })
   useEffect(() => {
-    if (DETACHED) document.title = `${title} · JEFF Postman`
-    window.jeffPostman?.invoke('window:setTabInfo', { itemIds: ids ? ids.split('|') : [], title }).catch(() => undefined)
+    if (DETACHED) document.title = `${title} · JeffClient`
+    window.jeffClient?.invoke('window:setTabInfo', { itemIds: ids ? ids.split('|') : [], title }).catch(() => undefined)
   }, [ids, title])
 }
 
@@ -216,8 +222,13 @@ function TabBar() {
         setDragKey(key)
         const st = useStore.getState()
         const tab = st.tabs.find((x) => x.key === key)
-        window.jeffPostman
-          .invoke('window:dragStart', { title: tab ? tabTitleOf(tab) : '', canDetach: !DETACHED || st.tabs.length > 1 })
+        window.jeffClient
+          .invoke('window:dragStart', {
+            title: tab ? tabTitleOf(tab) : '',
+            canDetach: !DETACHED || st.tabs.length > 1,
+            // a etiqueta tem fundo escuro: tom da cor de destaque legível no escuro
+            color: accentTextColor(st.accent, 'dark')
+          })
           .catch(() => undefined)
       }
       // dentro da barra: reordena só depois de passar do meio da aba vizinha
@@ -252,7 +263,7 @@ function TabBar() {
       setTimeout(() => (suppressClick.current = false), 0)
       const inside = !!ev && ev.clientX >= 0 && ev.clientY >= 0 && ev.clientX < window.innerWidth && ev.clientY < window.innerHeight
       // o ponto de soltar vem do cursor, lido pelo main (exato com monitores de escalas diferentes)
-      const where = await window.jeffPostman.invoke('window:dragEnd', null).catch(() => null)
+      const where = await window.jeffClient.invoke('window:dragEnd', null).catch(() => null)
       // soltou dentro da própria janela (ou cancelou): a aba fica onde está na barra
       if (cancel || inside || !where || where.over === 'self') return
       const p = { x: where.x, y: where.y }
@@ -422,7 +433,7 @@ function DetachedHeader() {
   const theme = useStore((s) => s.theme)
   const setTheme = useStore((s) => s.setTheme)
   const attachBack = useStore((s) => s.attachBack)
-  const title = tab ? tabTitleOf(tab) : 'JEFF Postman'
+  const title = tab ? tabTitleOf(tab) : 'JeffClient'
   return (
     <header className="header detached-header">
       <span className="logo">J</span>
@@ -588,7 +599,7 @@ function Footer() {
   const toggle = useStore((s) => s.togglePanel)
   const [info, setInfo] = useState('')
   useEffect(() => {
-    window.jeffPostman
+    window.jeffClient
       ?.invoke('app:info')
       .then((i) => setInfo(`v${i.version} · Electron ${i.electron}`))
       .catch(() => setInfo(''))

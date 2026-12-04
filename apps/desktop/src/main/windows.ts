@@ -5,7 +5,9 @@
  */
 import { BrowserWindow, dialog, ipcMain, screen, shell, type IpcMainInvokeEvent, type Rectangle } from 'electron'
 import { join } from 'path'
+import { appIconPath, revealAfterSplash } from './splash'
 import type { DataChange, IpcChannel, IpcContract, ScreenPoint, TabSnapshot } from '@shared/types'
+import { DEFAULT_ACCENT, accentTextColor, normalizeHex } from '@shared/color'
 
 type Kind = 'main' | 'detached'
 
@@ -41,9 +43,13 @@ export function createAppWindow(kind: Kind, isAppUrl: (url: string) => boolean, 
     minHeight: kind === 'main' ? 600 : 400,
     show: false,
     backgroundColor: dark ? '#1e1e1e' : '#ffffff',
-    title: 'JEFF Postman',
+    title: 'JeffClient',
+    icon: appIconPath(),
     titleBarStyle: 'hidden',
-    titleBarOverlay: dark ? { color: '#1e1e1e', symbolColor: '#c8c8c8', height: 40 } : { color: '#ffffff', symbolColor: '#3a3a3a', height: 40 },
+    // Windows e Linux: botões da janela desenhados à direita da barra do app; Mac: os semáforos à esquerda
+    ...(process.platform === 'darwin'
+      ? { trafficLightPosition: { x: 14, y: 13 } }
+      : { titleBarOverlay: dark ? { color: '#1e1e1e', symbolColor: '#c8c8c8', height: 40 } : { color: '#ffffff', symbolColor: '#3a3a3a', height: 40 } }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -54,7 +60,8 @@ export function createAppWindow(kind: Kind, isAppUrl: (url: string) => boolean, 
     }
   })
 
-  win.once('ready-to-show', () => win.show())
+  // a principal espera a tela de abertura (logo) cumprir o tempo mínimo
+  win.once('ready-to-show', () => (kind === 'main' ? revealAfterSplash(win) : win.show()))
 
   // Links externos abrem no navegador do sistema, nunca dentro do app.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -70,13 +77,13 @@ export function createAppWindow(kind: Kind, isAppUrl: (url: string) => boolean, 
   // Alterações não salvas: a tela pede para segurar o fechamento; aqui o usuário decide
   win.webContents.on('will-prevent-unload', (e) => {
     // nos testes de ponta a ponta não há quem responda a caixa: fecha direto
-    if (process.env.JEFF_POSTMAN_E2E) return e.preventDefault()
+    if (process.env.JEFFCLIENT_E2E) return e.preventDefault()
     const choice = dialog.showMessageBoxSync(win, {
       type: 'warning',
       buttons: ['Sair sem salvar', 'Cancelar'],
       defaultId: 1,
       cancelId: 1,
-      title: 'JEFF Postman',
+      title: 'JeffClient',
       message: kind === 'main' ? 'Há abas com alterações não salvas.' : 'Esta aba tem alterações não salvas.',
       detail: 'Se fechar agora, essas alterações se perdem.'
     })
@@ -180,9 +187,9 @@ let hintTarget: number | null = null
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
-function ghostHtml(label: string, ok: boolean): string {
+function ghostHtml(label: string, ok: boolean, color: string): string {
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"></head>
-<body style="margin:0;height:100vh;box-sizing:border-box;display:flex;align-items:center;padding:0 12px;background:#2b2b2b;color:#eee;border:1px solid ${ok ? '#ff6c37' : '#666'};overflow:hidden;font:12px 'Segoe UI',sans-serif;white-space:nowrap;text-overflow:ellipsis">${escapeHtml(label)}
+<body style="margin:0;height:100vh;box-sizing:border-box;display:flex;align-items:center;padding:0 12px;background:#2b2b2b;color:#eee;border:1px solid ${ok ? color : '#666'};overflow:hidden;font:12px 'Segoe UI',-apple-system,Ubuntu,'Noto Sans',sans-serif;white-space:nowrap;text-overflow:ellipsis">${escapeHtml(label)}
 </body></html>`
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
 }
@@ -204,7 +211,7 @@ function dragStop(): void {
   ghostLabel = ''
 }
 
-function dragStart(senderId: number, title: string, canDetach: boolean): void {
+function dragStart(senderId: number, title: string, canDetach: boolean, color: string): void {
   dragStop()
   ghost = new BrowserWindow({
     width: 300,
@@ -243,7 +250,7 @@ function dragStart(senderId: number, title: string, canDetach: boolean): void {
     if (label !== ghostLabel) {
       ghostLabel = label
       ghostSize = { width: Math.min(420, 30 + label.length * 7), height: 32 }
-      void g.loadURL(ghostHtml(label, w.over === 'window' || canDetach)).catch(() => undefined)
+      void g.loadURL(ghostHtml(label, w.over === 'window' || canDetach, color)).catch(() => undefined)
     }
     // posição e tamanho juntos: só setPosition faz a janela crescer a cada passo no Windows com escala de tela
     g.setBounds({ x: Math.round(p.x + 16), y: Math.round(p.y + 14), ...ghostSize })
@@ -292,7 +299,9 @@ export function registerWindowIpc(isAppUrl: (url: string) => boolean): void {
       return sendTo(win, [snapshot], point)
     },
     'window:dragStart': (e, info) => {
-      dragStart(e.sender.id, String(info?.title ?? '').slice(0, 60), info?.canDetach !== false)
+      // a cor entra no HTML da etiqueta: só vale um #rrggbb válido
+      const color = normalizeHex(info?.color) ?? accentTextColor(DEFAULT_ACCENT, 'dark')
+      dragStart(e.sender.id, String(info?.title ?? '').slice(0, 60), info?.canDetach !== false, color)
     },
     'window:dragEnd': (e, point) => {
       dragStop()
@@ -303,7 +312,7 @@ export function registerWindowIpc(isAppUrl: (url: string) => boolean): void {
     'window:setTabInfo': (e, info) => {
       openItems.set(e.sender.id, Array.isArray(info.itemIds) ? info.itemIds.filter((x) => typeof x === 'string') : [])
       const d = detached.get(e.sender.id)
-      if (d && typeof info.title === 'string') d.win.setTitle(`${info.title} · JEFF Postman`)
+      if (d && typeof info.title === 'string') d.win.setTitle(`${info.title} · JeffClient`)
     },
     'window:focusItem': (e, itemId) => {
       for (const [id, items] of openItems) {
@@ -336,7 +345,7 @@ export function changesOf(channel: IpcChannel, args: unknown[]): DataChange[] {
   if (channel === 'http:send') return [{ scope: 'history' }, { scope: 'scopes' }]
   if (channel === 'history:clear' || channel === 'history:delete') return [{ scope: 'history' }]
   if (/^oauth2:(getToken|deleteToken|refresh)$/.test(channel)) return [{ scope: 'tokens' }]
-  if (channel === 'state:set' && (args[0] === 'theme' || args[0] === 'activeEnvId')) return [{ scope: 'state', key: String(args[0]), value: args[1] }]
+  if (channel === 'state:set' && (args[0] === 'theme' || args[0] === 'accent' || args[0] === 'activeEnvId')) return [{ scope: 'state', key: String(args[0]), value: args[1] }]
   return []
 }
 

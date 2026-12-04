@@ -1,0 +1,6 @@
+#!/bin/sh
+# Roda o comando de terminal do JeffClient com o Node embutido no app (sem precisar instalar Node).
+# Linux (.deb): /opt/JeffClient/resources/jeffclient   Mac: JeffClient.app/Contents/Resources/jeffclient
+DIR="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
+if [ -x "$DIR/../MacOS/JeffClient" ]; then EXE="$DIR/../MacOS/JeffClient"; else EXE="$DIR/../jeffclient"; fi
+ELECTRON_RUN_AS_NODE=1 exec "$EXE" "$DIR/app.asar/out/cli/jeffclient.js" "$@"

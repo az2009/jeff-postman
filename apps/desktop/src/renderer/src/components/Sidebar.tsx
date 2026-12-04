@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { findVars } from '@shared/variables'
 import { CollectionTree, methodLabel } from './CollectionTree'
 import { api } from '../api'
 import { Icon } from '../icons'
@@ -85,19 +86,21 @@ function EnvironmentsPanel() {
         <div className="group-label">Environments</div>
         {envs.length === 0 && <div className="tree-hint">Nenhum environment. Clique em + para criar.</div>}
         {shown.map((e) => (
+          // clique ativa o environment e abre as variáveis; o fundo marca o ativo. Desativar: "No environment" no topo
           <div
             key={e.id}
-            className={`row env-row ${openKey === e.id ? 'active' : ''}`}
+            className={`row env-row ${activeEnvId === e.id ? 'active' : ''}`}
             style={{ paddingLeft: 12 }}
-            onClick={() => open({ type: 'environment', id: e.id })}
+            aria-current={activeEnvId === e.id ? 'true' : undefined}
+            title={activeEnvId === e.id ? 'Environment ativo' : 'Ativar e abrir'}
+            onClick={() => {
+              if (activeEnvId !== e.id) setActive(e.id)
+              open({ type: 'environment', id: e.id })
+            }}
           >
-            <button
-              className={`env-check ${activeEnvId === e.id ? 'on' : ''}`}
-              title={activeEnvId === e.id ? 'Environment ativo (clique para desativar)' : 'Ativar este environment'}
-              onClick={(ev) => (ev.stopPropagation(), setActive(activeEnvId === e.id ? null : e.id))}
-            >
-              <Icon name="check" size={13} />
-            </button>
+            <span className="row-icon">
+              <Icon name="environments" size={14} />
+            </span>
             <span className="row-name">{e.name}</span>
             <div className="row-menu">
               <button
@@ -163,7 +166,7 @@ function HistoryPanel() {
             {g.items.map((h) => (
               <div key={h.id} className="row" style={{ paddingLeft: 8 }} onClick={() => open(h.id)} title={h.url}>
                 <span className={`row-method ${methodClass(h.method)}`}>{methodLabel(h.method)}</span>
-                <span className="row-name">{h.url || h.name}</span>
+                <span className="row-name">{h.url ? withVars(h.url) : h.name}</span>
                 <span className={`row-status ${h.status === null || h.status >= 400 ? 'bad' : ''}`}>{h.status ?? 'ERR'}</span>
                 <div className="row-menu">
                   <button
@@ -185,6 +188,25 @@ function HistoryPanel() {
       </div>
     </>
   )
+}
+
+/** URL do histórico com as {{variáveis}} na cor de destaque */
+function withVars(text: string): ReactNode {
+  const vars = findVars(text)
+  if (!vars.length) return text
+  const out: ReactNode[] = []
+  let pos = 0
+  for (const v of vars) {
+    if (v.start > pos) out.push(text.slice(pos, v.start))
+    out.push(
+      <span key={v.start} className="var-name">
+        {text.slice(v.start, v.end)}
+      </span>
+    )
+    pos = v.end
+  }
+  if (pos < text.length) out.push(text.slice(pos))
+  return out
 }
 
 function dayLabel(ts: number): string {

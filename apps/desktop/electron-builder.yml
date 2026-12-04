@@ -1,21 +1,24 @@
-appId: local.jeffpostman.app
-productName: JEFF Postman
+appId: local.jeffclient.app
+productName: JeffClient
 directories:
   buildResources: build
   output: dist
 files:
   - out/**/*
   - package.json
-# o atalho do terminal: jeff-postman.cmd run colecao.json (usa o Node embutido no app)
-extraResources:
-  - from: build/jeff-postman.cmd
-    to: jeff-postman.cmd
 compression: maximum
 # só as traduções do Chromium que o app usa (as outras ~50 MB não fazem falta)
 electronLanguages:
   - pt-BR
   - en-US
 win:
+  icon: build/icon.ico
+  # o atalho do terminal: jeffclient.cmd run colecao.json (usa o Node embutido no app) e o ícone das janelas
+  extraResources:
+    - from: build/jeffclient.cmd
+      to: jeffclient.cmd
+    - from: build/icon.ico
+      to: icon.ico
   target:
     - target: nsis
       arch: [x64]
@@ -26,6 +29,63 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: JeffClient
   artifactName: ${productName}-Setup-${version}.${ext}
 portable:
   artifactName: ${productName}-${version}-portable.${ext}
+# Ubuntu: AppImage (roda sem instalar, como o portable) e .deb (instalador)
+linux:
+  # tamanhos de 16 a 512 px para o menu e a barra do Ubuntu (o tema hicolor não usa o de 1024)
+  icon: build/icons
+  category: Development
+  executableName: jeffclient
+  # o nome do .desktop vira a classe da janela: o ícone da barra do Ubuntu fica ligado ao app aberto
+  syncDesktopName: true
+  synopsis: API client, no limits
+  maintainer: JeffClient
+  # atalho do terminal (jeffclient run colecao.json) e ícone das janelas
+  extraResources:
+    - from: build/jeffclient
+      to: jeffclient
+    - from: build/icon.png
+      to: icon.png
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+appImage:
+  artifactName: ${productName}-${version}-x86_64.${ext}
+deb:
+  # as padrão do electron-builder mais as duas que o Electron usa e o Ubuntu mínimo não traz
+  # (no 24.04 a libasound2 virou libasound2t64)
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libgbm1
+    - libasound2 | libasound2t64
+  artifactName: ${productName}_${version}_amd64.${ext}
+# macOS (só se gera num Mac): .dmg (instalador) e .zip (portable), Intel e Apple Silicon
+mac:
+  icon: build/icon.png
+  category: public.app-category.developer-tools
+  extraResources:
+    - from: build/jeffclient
+      to: jeffclient
+  target:
+    - target: dmg
+      arch: [universal]
+    - target: zip
+      arch: [universal]
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}

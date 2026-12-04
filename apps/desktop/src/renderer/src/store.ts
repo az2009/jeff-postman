@@ -26,6 +26,8 @@ import type {
 } from '@shared/types'
 import { api } from './api'
 import { setParam } from '@shared/auth'
+import { accentOrDefault, normalizeHex } from '@shared/color'
+import { cachedAccent } from './accent'
 import { DETACHED } from './windowMode'
 import { makeLookup, type Lookup, type Scope } from '@shared/variables'
 
@@ -94,6 +96,8 @@ export type RunState = (
 
 interface State {
   theme: Theme
+  /** cor de destaque (#rrggbb); padrão: roxo */
+  accent: string
   sidebarView: SidebarView
   collections: Collection[]
   items: Record<string, TreeItem[]>
@@ -110,6 +114,9 @@ interface State {
 
   init(): Promise<void>
   setTheme(t: Theme): void
+  setAccent(hex: string): void
+  /** só na tela, sem gravar (arrastando no seletor de cor livre); setAccent grava ao soltar */
+  previewAccent(hex: string): void
   setSidebarView(v: SidebarView): void
   toggleExpanded(id: string): void
   togglePanel(p: 'console'): void
@@ -205,6 +212,8 @@ interface State {
 }
 
 let tabCounter = 0
+/** última cor de destaque gravada no banco (para não regravar a mesma) */
+let savedAccent: string | null = null
 const blankDoc = (): RequestDoc => ({
   name: 'Untitled Request',
   request: { method: 'GET', url: { raw: '' }, header: [], body: { mode: 'none' } }
@@ -212,6 +221,7 @@ const blankDoc = (): RequestDoc => ({
 
 export const useStore = create<State>((set, get) => ({
   theme: 'dark',
+  accent: accentOrDefault(cachedAccent()),
   sidebarView: 'collections',
   collections: [],
   items: {},
@@ -239,7 +249,7 @@ export const useStore = create<State>((set, get) => ({
   split: 0.5,
 
   async init() {
-    const [collections, environments, theme, activeEnvId, info, history, split, expanded, globals] = await Promise.all([
+    const [collections, environments, theme, activeEnvId, info, history, split, expanded, globals, accent] = await Promise.all([
       api.invoke('collections:list'),
       api.invoke('environments:list'),
       api.invoke('state:get', 'theme'),
@@ -248,7 +258,8 @@ export const useStore = create<State>((set, get) => ({
       api.invoke('history:list', 300).catch(() => []),
       api.invoke('state:get', 'split'),
       api.invoke('state:get', 'expanded'),
-      api.invoke('globals:get').catch(() => [])
+      api.invoke('globals:get').catch(() => []),
+      api.invoke('state:get', 'accent').catch(() => null)
     ])
     const items: Record<string, TreeItem[]> = {}
     await Promise.all(collections.map(async (c) => (items[c.id] = await api.invoke('items:list', c.id))))
@@ -257,6 +268,7 @@ export const useStore = create<State>((set, get) => ({
       environments,
       items,
       theme: theme === 'light' ? 'light' : 'dark',
+      accent: (savedAccent = accentOrDefault(accent)),
       activeEnvId: typeof activeEnvId === 'string' ? activeEnvId : null,
       appVersion: info?.version ?? '0.0.0',
       history,
@@ -288,6 +300,18 @@ export const useStore = create<State>((set, get) => ({
   setTheme(theme) {
     set({ theme })
     api.invoke('state:set', 'theme', theme)
+  },
+  setAccent(hex) {
+    const accent = normalizeHex(hex)
+    if (!accent) return
+    set({ accent })
+    if (accent === savedAccent) return
+    savedAccent = accent
+    api.invoke('state:set', 'accent', accent)
+  },
+  previewAccent(hex) {
+    const accent = normalizeHex(hex)
+    if (accent) set({ accent })
   },
   setSidebarView(sidebarView) {
     set({ sidebarView })
@@ -784,6 +808,7 @@ export const useStore = create<State>((set, get) => ({
     else if (c.scope === 'tokens') await get().loadTokens()
     else if (c.scope === 'state') {
       if (c.key === 'theme') set({ theme: c.value === 'light' ? 'light' : 'dark' })
+      else if (c.key === 'accent') set({ accent: (savedAccent = accentOrDefault(c.value)) })
       else if (c.key === 'activeEnvId') set({ activeEnvId: typeof c.value === 'string' ? c.value : null })
     }
   },

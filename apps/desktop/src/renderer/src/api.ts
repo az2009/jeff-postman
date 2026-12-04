@@ -1,10 +1,10 @@
-import type { JeffPostmanBridge } from '@shared/types'
+import type { JeffClientBridge } from '@shared/types'
 
 /** Ponte para o processo principal. Fora do Electron (navegador puro) cai num stub em memória. */
-export const api: JeffPostmanBridge =
-  typeof window !== 'undefined' && window.jeffPostman ? window.jeffPostman : createMemoryStub()
+export const api: JeffClientBridge =
+  typeof window !== 'undefined' && window.jeffClient ? window.jeffClient : createMemoryStub()
 
-function createMemoryStub(): JeffPostmanBridge {
+function createMemoryStub(): JeffClientBridge {
   const state = new Map<string, unknown>()
   return {
     on() {

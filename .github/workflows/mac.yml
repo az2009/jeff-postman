@@ -1,0 +1,38 @@
+# Gera o JeffClient para macOS (.dmg instalador e .zip portable, Intel + Apple Silicon).
+# O instalador do Mac só se monta num Mac: roda numa máquina macOS do GitHub.
+# Disparo manual: aba Actions > "JeffClient macOS" > Run workflow. Os arquivos ficam em "Artifacts" no fim da execução.
+name: JeffClient macOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.20.0
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      # sem certificado da Apple: o app sai sem assinatura (primeira abertura: clique direito > Abrir)
+      - run: npx electron-builder --mac --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JeffClient-macOS
+          path: |
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.zip
+          if-no-files-found: error

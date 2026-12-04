@@ -1,4 +1,4 @@
-// Build do comando de terminal (jeff-postman) e do worker dos scripts para out/cli, em CommonJS para Node.
+// Build do comando de terminal (jeffclient) e do worker dos scripts para out/cli, em CommonJS para Node.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
@@ -18,7 +18,7 @@ export default defineConfig({
     minify: false,
     rollupOptions: {
       input: {
-        'jeff-postman': resolve(import.meta.dirname, 'src/cli/index.ts'),
+        'jeffclient': resolve(import.meta.dirname, 'src/cli/index.ts'),
         sandbox: resolve(import.meta.dirname, 'src/main/sandbox/worker.ts')
       },
       output: { format: 'cjs', entryFileNames: '[name].js', chunkFileNames: 'chunks/[name]-[hash].js' }

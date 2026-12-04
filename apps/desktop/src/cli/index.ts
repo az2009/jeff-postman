@@ -1,6 +1,6 @@
 /**
- * jeff-postman: roda collections pelo terminal, como o Newman.
- *   jeff-postman run <collection.json> [-e env.json] [-g globals.json] [-d dados.csv|json] [-n N]
+ * jeffclient: roda collections pelo terminal, como o Newman.
+ *   jeffclient run <collection.json> [-e env.json] [-g globals.json] [-d dados.csv|json] [-n N]
  *     [--folder "Pasta"] [--delay-request ms] [--bail] [--env-var k=v] [--global-var k=v]
  *     [--reporters cli,json] [--reporter-json-export arquivo.json] [--no-color] [--silent]
  * Código de saída: 0 tudo certo; 1 teste reprovado ou erro; 2 uso inválido.
@@ -148,10 +148,10 @@ function parseArgs(argv: string[]): Args {
 }
 
 function usage(code: number): never {
-  console.log(`jeff-postman ${VERSION}: roda collections do Postman/JEFF Postman pelo terminal
+  console.log(`jeffclient ${VERSION}: roda collections do Postman/JeffClient pelo terminal
 
 Uso:
-  jeff-postman run <collection.json> [opções]
+  jeffclient run <collection.json> [opções]
 
 Opções:
   -e, --environment <arquivo>      environment (.postman_environment.json)
@@ -176,7 +176,7 @@ Saída: 0 = tudo passou; 1 = teste reprovado ou erro; 2 = uso inválido.`)
 }
 
 function fail(msg: string): never {
-  console.error(`jeff-postman: ${msg}\nUse jeff-postman --help para ver as opções.`)
+  console.error(`jeffclient: ${msg}\nUse jeffclient --help para ver as opções.`)
   process.exit(2)
 }
 
@@ -264,7 +264,7 @@ async function main() {
   const bold = paint('1')
   const out = (s: string) => !args.silent && args.reporters.includes('cli') && process.stdout.write(s + '\n')
 
-  out(`${bold('jeff-postman')}\n\n${bold(col.data.name)}${args.folder ? ` / ${args.folder}` : ''}`)
+  out(`${bold('jeffclient')}\n\n${bold(col.data.name)}${args.folder ? ` / ${args.folder}` : ''}`)
   let lastIter = -1
   const iterations = args.iterations ?? (data?.length || 1)
   if (!Number.isFinite(iterations) || iterations < 1) fail('-n precisa ser um número maior que zero')
@@ -318,7 +318,7 @@ async function main() {
   if (finished.message) out(gray(finished.message))
 
   if (args.reporters.includes('json') || args.jsonExport) {
-    const path = resolve(args.jsonExport ?? `jeff-postman-run-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
+    const path = resolve(args.jsonExport ?? `jeffclient-run-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
     writeFileSync(path, JSON.stringify(exportRun(finished, run.results), null, 2), 'utf8')
     out(gray(`relatório json: ${path}`))
   }
@@ -330,6 +330,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(`jeff-postman: erro inesperado: ${(e as Error).stack ?? e}`)
+  console.error(`jeffclient: erro inesperado: ${(e as Error).stack ?? e}`)
   process.exit(1)
 })

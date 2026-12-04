@@ -3,11 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import http from 'node:http'
+import { spawn } from 'node:child_process'
 import type { AddressInfo } from 'node:net'
-import type { JeffPostmanBridge } from '../src/shared/types'
+import type { JeffClientBridge } from '../src/shared/types'
 
-// o page.evaluate roda na janela do app, onde o preload expõe window.jeffPostman
-declare const window: { jeffPostman: JeffPostmanBridge }
+// o page.evaluate roda na janela do app, onde o preload expõe window.jeffClient
+declare const window: { jeffClient: JeffClientBridge }
 declare const location: { href: string }
 
 let app: ElectronApplication
@@ -64,8 +65,8 @@ test.beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 
-  dataDir = mkdtempSync(join(tmpdir(), 'jeff-postman-e2e-'))
-  app = await electron.launch({ args: ['.'], cwd: join(__dirname, '..'), env: { ...process.env, JEFF_POSTMAN_USER_DATA: dataDir, JEFF_POSTMAN_E2E: '1' } })
+  dataDir = mkdtempSync(join(tmpdir(), 'jeffclient-e2e-'))
+  app = await electron.launch({ args: ['.'], cwd: join(__dirname, '..'), env: { ...process.env, JEFFCLIENT_USER_DATA: dataDir, JEFFCLIENT_E2E: '1' } })
   page = await app.firstWindow()
   await page.waitForSelector('.tabbar')
 })
@@ -94,7 +95,7 @@ test('cria collection e requisição pela tela, envia e salva', async () => {
 
 test('environment: variável resolvida no envio e destacada na URL', async () => {
   await page.evaluate(async (b) => {
-    const c = window.jeffPostman
+    const c = window.jeffClient
     const e = await c.invoke('environments:create', 'E2E')
     await c.invoke('environments:update', e.id, { values: [{ key: 'base', value: b }] })
   }, base)
@@ -107,8 +108,48 @@ test('environment: variável resolvida no envio e destacada na URL', async () =>
   await expect(page.locator('.url-bar .var-bad')).toHaveText('{{nao_existe}}')
   await page.locator('.send').click()
   await expect(page.locator('.status')).toHaveText('200 OK')
-  const path = await page.evaluate(async () => (await window.jeffPostman.invoke('history:list', 1))[0].url)
+  const path = await page.evaluate(async () => (await window.jeffClient.invoke('history:list', 1))[0].url)
   expect(path).toBe('{{base}}/vars?y={{nao_existe}}')
+})
+
+test('lista de environments: clique ativa e abre; histórico e editor com a cor de destaque', async () => {
+  await page.evaluate(() => window.jeffClient.invoke('environments:create', 'E2E-2'))
+  await page.reload()
+  await page.waitForSelector('.tabbar')
+  const selected = () => page.locator('.env-selector select option:checked').textContent()
+  await page.locator('.rail-btn', { hasText: 'Environments' }).click()
+  const row = (name: string) => page.locator('.tree .env-row', { has: page.locator('.row-name', { hasText: new RegExp(`^${name}$`) }) })
+  await expect(row('E2E')).toHaveClass(/active/)
+  // sem a bolinha: o clique na linha ativa e abre as variáveis
+  await expect(page.locator('.env-check')).toHaveCount(0)
+  await row('E2E-2').click()
+  expect(await selected()).toBe('E2E-2')
+  await expect(row('E2E-2')).toHaveClass(/active/)
+  await expect(row('E2E')).not.toHaveClass(/active/)
+  await expect(page.locator('.tab.active')).toContainText('E2E-2')
+  // clicar de novo no ativo não desativa
+  await row('E2E-2').click()
+  expect(await selected()).toBe('E2E-2')
+  await row('E2E').click()
+  expect(await selected()).toBe('E2E')
+
+  // histórico: a {{variável}} sai na cor de destaque
+  const accentText = await page.evaluate(() => { const g = globalThis as any; return g.getComputedStyle(g.document.documentElement).getPropertyValue('--accent-text').trim() as string })
+  const rgbOf = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`
+  await page.locator('.rail-btn', { hasText: 'History' }).click()
+  const v = page.locator('.tree .row-name .var-name', { hasText: '{{base}}' }).first()
+  await expect(v).toBeVisible()
+  expect(await v.evaluate((el) => (globalThis as any).getComputedStyle(el).color)).toBe(rgbOf(accentText))
+
+  // editor de script: texto entre aspas na cor de destaque (não no laranja do VS Code)
+  await page.locator('.tab-add').click()
+  await page.locator('.subtab', { hasText: 'Scripts' }).click()
+  await page.locator('.code-editor .monaco-editor').first().click()
+  await page.keyboard.type('const nome = "texto_e2e"')
+  const str = page.locator('.code-editor .view-line span span', { hasText: '"texto_e2e"' })
+  await expect(str).toBeVisible()
+  expect(await str.evaluate((el) => (globalThis as any).getComputedStyle(el).color)).toBe(rgbOf(accentText))
+  await page.locator('.rail-btn', { hasText: 'Collections' }).click()
 })
 
 test('importa cURL e mantém cookies entre requisições', async () => {
@@ -121,7 +162,7 @@ test('importa cURL e mantém cookies entre requisições', async () => {
   // a primeira resposta mandou Set-Cookie: a próxima requisição tem de levar o cookie
   await page.locator('.send').click()
   await expect(page.locator('.status')).toHaveText('200 OK')
-  const cookies = await page.evaluate(async () => (await window.jeffPostman.invoke('cookies:list')).map((c) => `${c.name}=${c.value}`))
+  const cookies = await page.evaluate(async () => (await window.jeffClient.invoke('cookies:list')).map((c) => `${c.name}=${c.value}`))
   expect(cookies).toContain('sessao=e2e')
 })
 
@@ -303,8 +344,6 @@ test('aba destacada em janela própria: sincroniza, foca e volta com alteração
   // envia na janela destacada; o console da resposta é dela
   await win.locator('.send').click()
   await expect(win.locator('.status')).toHaveText('200 OK')
-  await win.waitForTimeout(500)
-  await win.screenshot({ path: 'C:/Users/jeffe/AppData/Local/Temp/claude/5f781027a956e75a/41a26535-c175-459a-8c1c-24fe6457df28/scratchpad/detached.png' })
   // clicar na requisição na principal traz a janela destacada, sem abrir cópia
   await page.locator('.tree .row', { hasText: 'Dois' }).click()
   await page.waitForTimeout(300)
@@ -426,10 +465,94 @@ test('fechar aba com alteração não salva pede confirmação', async () => {
   await expect(tabs).toHaveCount(before - 1)
 })
 
+test('cor de destaque: escolhe em Settings, vale na hora, fica gravada e chega à janela destacada', async () => {
+  const accentOf = (p: typeof page) => p.evaluate(() => { const g = globalThis as any; return g.getComputedStyle(g.document.documentElement).getPropertyValue('--accent').trim() as string })
+  const logoBg = () => page.evaluate(() => { const g = globalThis as any; return g.getComputedStyle(g.document.querySelector('.logo')).backgroundColor as string })
+  // padrão: o roxo
+  expect(await accentOf(page)).toBe('#5e167a')
+  expect(await logoBg()).toBe('rgb(94, 22, 122)')
+
+  await page.locator('.header button[title="Settings"]').click()
+  await page.getByRole('radio', { name: 'Azul' }).click()
+  expect(await accentOf(page)).toBe('#1f6feb')
+  expect(await logoBg()).toBe('rgb(31, 111, 235)')
+  // código digitado
+  const hex = page.getByLabel('Código da cor')
+  await hex.fill('#2e9e5b')
+  expect(await accentOf(page)).toBe('#2e9e5b')
+  await hex.fill('#zz') // inválido: não muda
+  expect(await accentOf(page)).toBe('#2e9e5b')
+  await page.keyboard.press('Escape')
+  expect(await page.evaluate(() => window.jeffClient.invoke('state:get', 'accent'))).toBe('#2e9e5b')
+
+  // reabrir a tela mantém a cor
+  await page.reload()
+  await page.waitForSelector('.tabbar')
+  expect(await accentOf(page)).toBe('#2e9e5b')
+
+  // janela destacada abre com a cor e acompanha a troca
+  await page.locator('.tab-add').click()
+  const opened = app.waitForEvent('window')
+  await page.locator('.tab.active').click({ button: 'right' })
+  await page.locator('.tab-menu button', { hasText: 'Abrir em janela separada' }).click()
+  const win = await opened
+  await win.waitForSelector('.detached-header')
+  expect(await accentOf(win)).toBe('#2e9e5b')
+  await page.locator('.header button[title="Settings"]').click()
+  await page.getByRole('radio', { name: 'Rosa' }).click()
+  await expect.poll(() => accentOf(win)).toBe('#d63384')
+
+  // restaurar padrão
+  await page.getByRole('button', { name: 'Restaurar padrão' }).click()
+  expect(await accentOf(page)).toBe('#5e167a')
+  await expect.poll(() => accentOf(win)).toBe('#5e167a')
+  await page.keyboard.press('Escape')
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('#detached'))?.close()
+  })
+  await win.waitForEvent('close')
+})
+
+test('cor livre: arrastando só muda na tela; ao soltar grava', async () => {
+  const accentOf = () => page.evaluate(() => { const g = globalThis as any; return g.getComputedStyle(g.document.documentElement).getPropertyValue('--accent').trim() as string })
+  const saved = () => page.evaluate(() => window.jeffClient.invoke('state:get', 'accent'))
+  const before = await saved()
+  await page.locator('.header button[title="Settings"]').click()
+  const fire = (value: string, type: 'input' | 'change') =>
+    page.locator('.accent-custom').evaluate((el, [v, t]) => {
+      const g = globalThis as any
+      const set = Object.getOwnPropertyDescriptor(g.HTMLInputElement.prototype, 'value')!.set!
+      set.call(el, v)
+      el.dispatchEvent(new g.Event(t, { bubbles: true }))
+    }, [value, type] as const)
+  await fire('#123456', 'input')
+  await fire('#123457', 'input')
+  expect(await accentOf()).toBe('#123457')
+  expect(await saved()).toBe(before) // nada gravado durante o arrasto
+  await fire('#123457', 'change')
+  await expect.poll(saved).toBe('#123457')
+  await page.getByRole('button', { name: 'Restaurar padrão' }).click()
+  await expect.poll(saved).toBe('#5e167a')
+  await page.keyboard.press('Escape')
+})
+
+test('abrir o app de novo não cria outra instância', async () => {
+  // a segunda abertura (mesma pasta de dados) sai sozinha; a primeira continua de pé
+  const electronPath = (await import('electron')).default as unknown as string
+  const second = spawn(electronPath, ['.'], { cwd: join(__dirname, '..'), env: { ...process.env, JEFFCLIENT_USER_DATA: dataDir, JEFFCLIENT_E2E: '1' } })
+  const code = await new Promise<number | null>((resolve, reject) => {
+    const t = setTimeout(() => (second.kill(), reject(new Error('a segunda instância não saiu'))), 15000)
+    second.on('exit', (c) => (clearTimeout(t), resolve(c)))
+  })
+  expect(code).toBe(0)
+  expect(await page.evaluate(() => typeof window.jeffClient)).toBe('object')
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
+})
+
 test('a janela não sai da tela do app (o preload não vai para outra página)', async () => {
   const appUrl = page.url()
   await page.evaluate((b) => (location.href = `${b}/fora`), base)
   await page.waitForTimeout(500)
   expect(page.url()).toBe(appUrl)
-  expect(await page.evaluate(() => typeof window.jeffPostman)).toBe('object')
+  expect(await page.evaluate(() => typeof window.jeffClient)).toBe('object')
 })

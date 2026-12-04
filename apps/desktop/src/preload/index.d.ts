@@ -1,8 +1,8 @@
-import type { JeffPostmanBridge } from '../shared/types'
+import type { JeffClientBridge } from '../shared/types'
 
 declare global {
   interface Window {
-    jeffPostman: JeffPostmanBridge
+    jeffClient: JeffClientBridge
   }
 }
 

@@ -1,8 +1,10 @@
 {
-  "name": "jeff-postman",
-  "productName": "JEFF Postman",
-  "version": "0.2.1",
-  "description": "Cliente de API local para Windows",
+  "name": "jeffclient",
+  "productName": "JeffClient",
+  "version": "0.3.0",
+  "description": "JeffClient — API client, no limits",
+  "homepage": "https://github.com/az2009/jeff-postman",
+  "desktopName": "jeffclient.desktop",
   "main": "./out/main/index.js",
   "private": true,
   "scripts": {
@@ -13,7 +15,7 @@
     "dist": "npm run build && electron-builder --win",
     "test": "vitest run",
     "build:cli": "vite build -c vite.cli.config.mts",
-    "cli": "node out/cli/jeff-postman.js",
+    "cli": "node out/cli/jeffclient.js",
     "test:e2e": "npm run build && playwright test"
   },
   "devDependencies": {

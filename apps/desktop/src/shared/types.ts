@@ -280,7 +280,7 @@ export interface IpcContract {
   /** manda uma aba para outra janela do app (target: id da janela; null = a principal), onde foi solta */
   'window:moveTo': { args: [snapshot: TabSnapshot, point: ScreenPoint | null, target: number | null]; ret: boolean }
   /** começou a arrastar uma aba: o main mostra a etiqueta que segue o mouse e acende a janela de destino */
-  'window:dragStart': { args: [info: { title: string; canDetach: boolean }]; ret: void }
+  'window:dragStart': { args: [info: { title: string; canDetach: boolean; color?: string }]; ret: void }
   /** soltou a aba (point: onde, em coordenadas de tela): na própria janela, sobre outra janela do app ou fora */
   'window:dragEnd': { args: [point: ScreenPoint | null]; ret: { over: 'self' | 'window' | 'outside'; target: number | null; x: number; y: number } }
   /** cada janela informa as requisições que tem abertas (e a destacada, o título da aba ativa) */
@@ -388,7 +388,7 @@ export const IPC_CHANNELS: IpcChannel[] = [
 export const EVENT_CHANNELS = ['runner:event', 'data:changed', 'window:attachTab', 'window:requestAttach', 'window:dropHint'] as const
 export type EventChannel = (typeof EVENT_CHANNELS)[number]
 
-export interface JeffPostmanBridge {
+export interface JeffClientBridge {
   invoke<K extends IpcChannel>(channel: K, ...args: IpcContract[K]['args']): Promise<IpcContract[K]['ret']>
   /** assina eventos do main; devolve a função para cancelar */
   on(channel: EventChannel, cb: (payload: unknown) => void): () => void

@@ -73,9 +73,9 @@ export function autoHeaders(doc: RequestDoc, version: string): KeyValue[] {
   if (ct) list.push({ key: 'Content-Type', value: ct === 'multipart/form-data' ? `${ct}; boundary=${CALCULATED}` : ct })
   if (activeBody(doc.request.body)) list.push({ key: 'Content-Length', value: CALCULATED })
   list.push(
-    { key: 'JeffPostman-Token', value: CALCULATED },
+    { key: 'JeffClient-Token', value: CALCULATED },
     { key: 'Host', value: CALCULATED },
-    { key: 'User-Agent', value: `JeffPostmanRuntime/${version}` },
+    { key: 'User-Agent', value: `JeffClientRuntime/${version}` },
     { key: 'Accept', value: '*/*' },
     { key: 'Accept-Encoding', value: 'gzip, deflate, br' },
     { key: 'Connection', value: 'keep-alive' }

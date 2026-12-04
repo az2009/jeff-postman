@@ -11,6 +11,7 @@ import { lookupFor, methodClass, useStore } from '../store'
 import { CodeEditor } from './CodeEditor'
 import { useInherited } from './RequestEditor'
 import { Toggle } from './Toggle'
+import { ACCENT_PRESETS, DEFAULT_ACCENT, normalizeHex } from '@shared/color'
 
 function Modal({ title, onClose, children, wide }: { title: string; onClose(): void; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
@@ -103,6 +104,9 @@ export function SettingsDialog() {
                 <option value="dark">Dark</option>
                 <option value="light">Light</option>
               </select>
+            </Opt>
+            <Opt label="Accent color" hint="Logo, aba ativa, sub-abas e realces">
+              <AccentPicker />
             </Opt>
           </>
         )}
@@ -206,6 +210,59 @@ export function SettingsDialog() {
         </button>
       </div>
     </Modal>
+  )
+}
+
+/** Amostras prontas, seletor livre, código da cor e volta ao padrão. Cada troca vale na hora e é gravada. */
+function AccentPicker() {
+  const accent = useStore((s) => s.accent)
+  const setAccent = useStore((s) => s.setAccent)
+  const previewAccent = useStore((s) => s.previewAccent)
+  const [text, setText] = useState(accent)
+  useEffect(() => setText(accent), [accent])
+  // arrastando no seletor livre a cor só muda na tela (input); grava e avisa as outras janelas ao soltar (change)
+  const custom = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const el = custom.current
+    if (!el) return
+    const commit = () => setAccent(el.value)
+    el.addEventListener('change', commit)
+    return () => el.removeEventListener('change', commit)
+  }, [setAccent])
+  return (
+    <div className="accent-picker">
+      <div className="accent-swatches" role="radiogroup" aria-label="Accent color">
+        {ACCENT_PRESETS.map((p) => (
+          <button
+            key={p.hex}
+            role="radio"
+            aria-checked={accent === p.hex}
+            aria-label={p.name}
+            title={`${p.name} (${p.hex})`}
+            className={`accent-swatch ${accent === p.hex ? 'active' : ''}`}
+            style={{ background: p.hex }}
+            onClick={() => setAccent(p.hex)}
+          />
+        ))}
+      </div>
+      <input ref={custom} type="color" className="accent-custom" title="Escolher outra cor" aria-label="Escolher outra cor" value={accent} onChange={(e) => previewAccent(e.target.value)} />
+      <input
+        className="accent-hex"
+        aria-label="Código da cor"
+        value={text}
+        spellCheck={false}
+        maxLength={7}
+        onChange={(e) => {
+          setText(e.target.value)
+          const hex = normalizeHex(e.target.value)
+          if (hex && e.target.value.replace('#', '').length === 6) setAccent(hex)
+        }}
+        onBlur={() => setText(accent)}
+      />
+      <button className="btn small" disabled={accent === DEFAULT_ACCENT} onClick={() => setAccent(DEFAULT_ACCENT)}>
+        Restaurar padrão
+      </button>
+    </div>
   )
 }
 

@@ -1,9 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { EVENT_CHANNELS, IPC_CHANNELS, type EventChannel, type JeffPostmanBridge, type IpcChannel } from '@shared/types'
+import { EVENT_CHANNELS, IPC_CHANNELS, type EventChannel, type JeffClientBridge, type IpcChannel } from '@shared/types'
 
 const allowed = new Set<IpcChannel>(IPC_CHANNELS)
 
-const bridge: JeffPostmanBridge = {
+const bridge: JeffClientBridge = {
   invoke(channel, ...args) {
     if (!allowed.has(channel)) return Promise.reject(new Error(`Canal IPC não permitido: ${channel}`))
     return ipcRenderer.invoke(channel, ...args)
@@ -16,4 +16,4 @@ const bridge: JeffPostmanBridge = {
   }
 }
 
-contextBridge.exposeInMainWorld('jeffPostman', bridge)
+contextBridge.exposeInMainWorld('jeffClient', bridge)
